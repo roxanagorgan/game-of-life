@@ -1,0 +1,10 @@
+gol_serial
+gol_mpi
+.venv
+.git
+*.exe
+*.o
+*.pgm
+frame_*.pgm
+results/*.csv
+results/*.png

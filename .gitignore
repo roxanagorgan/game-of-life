@@ -1,0 +1,18 @@
+# Python virtual env
+.venv/
+__pycache__/
+*.pyc
+
+# Compiled binaries
+gol_mpi
+gol_mpi2d
+gol_serial
+*.o
+*.out
+
+# Editor / OS
+.vscode/
+.DS_Store
+
+# Results / generated output (optional - remove if you want to keep them)
+results/

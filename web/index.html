@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Conway's Game of Life — Simulator MPI</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #05080d;
+        --bg-2: #070c13;
+        --panel: rgba(10, 18, 28, 0.7);
+        --line: rgba(45, 226, 230, 0.18);
+        --line-soft: rgba(45, 226, 230, 0.08);
+        --cyan: #2de2e6;
+        --cyan-dim: #1b8a8d;
+        --green: #3ef58b;
+        --red: #ff5d5d;
+        --text: #cfeef0;
+        --muted: #5f8a8d;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(
+            1200px 600px at 70% -10%,
+            rgba(45, 226, 230, 0.08),
+            transparent 60%
+          ),
+          var(--bg);
+        color: var(--text);
+        font-family: "DejaVu Sans Mono", "Courier New", ui-monospace, monospace;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 22px;
+        border-bottom: 1px solid var(--line);
+        background: linear-gradient(
+          180deg,
+          rgba(45, 226, 230, 0.05),
+          transparent
+        );
+      }
+
+      .brand h1 {
+        margin: 0;
+        font-size: 22px;
+        letter-spacing: 0.22em;
+        color: var(--cyan);
+        text-shadow: 0 0 12px rgba(45, 226, 230, 0.45);
+        font-weight: 700;
+      }
+
+      .brand p {
+        margin: 4px 0 0;
+        font-size: 11px;
+        letter-spacing: 0.32em;
+        color: var(--muted);
+      }
+
+      .live-badge {
+        font-size: 12px;
+        letter-spacing: 0.2em;
+        color: var(--cyan);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 6px 12px;
+        box-shadow: 0 0 14px rgba(45, 226, 230, 0.2) inset;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: 320px 1fr;
+        gap: 0;
+        min-height: calc(100vh - 64px);
+      }
+
+      aside {
+        border-right: 1px solid var(--line);
+        padding: 22px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        overflow-y: auto;
+        max-height: calc(100vh - 64px);
+      }
+
+      .sec-title {
+        font-size: 12px;
+        letter-spacing: 0.28em;
+        color: var(--cyan);
+        margin: 0 0 14px;
+        opacity: 0.85;
+      }
+
+      .ctrl {
+        margin-bottom: 18px;
+      }
+
+      .ctrl .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+      }
+
+      .ctrl label {
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        color: var(--muted);
+      }
+
+      .ctrl .val {
+        font-size: 15px;
+        color: var(--cyan);
+        text-shadow: 0 0 8px rgba(45, 226, 230, 0.4);
+      }
+
+      input[type="range"] {
+        width: 100%;
+        margin-top: 8px;
+        accent-color: var(--cyan);
+        background: transparent;
+      }
+
+      select {
+        width: 100%;
+        margin-top: 8px;
+        font: inherit;
+        font-size: 13px;
+        padding: 8px 10px;
+        border-radius: 5px;
+        background: var(--panel);
+        color: var(--cyan);
+        border: 1px solid var(--line);
+      }
+
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      button {
+        width: 100%;
+        font: inherit;
+        font-size: 13px;
+        letter-spacing: 0.14em;
+        padding: 13px 12px;
+        border-radius: 5px;
+        cursor: pointer;
+        background: transparent;
+        color: var(--cyan);
+        border: 1px solid var(--line);
+        transition:
+          box-shadow 0.15s,
+          background 0.15s,
+          border-color 0.15s;
+      }
+
+      button:hover:not(:disabled) {
+        border-color: var(--cyan);
+        box-shadow: 0 0 16px rgba(45, 226, 230, 0.25);
+      }
+
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      button.start {
+        color: var(--green);
+        border-color: rgba(62, 245, 139, 0.4);
+      }
+      button.start:hover:not(:disabled) {
+        border-color: var(--green);
+        box-shadow: 0 0 16px rgba(62, 245, 139, 0.25);
+      }
+
+      button.stop {
+        color: var(--red);
+        border-color: rgba(255, 93, 93, 0.45);
+      }
+      button.stop:hover:not(:disabled) {
+        border-color: var(--red);
+        box-shadow: 0 0 16px rgba(255, 93, 93, 0.25);
+      }
+
+      .status-msg {
+        font-size: 11px;
+        line-height: 1.5;
+        color: var(--muted);
+        min-height: 14px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .status-msg.ok {
+        color: var(--green);
+      }
+      .status-msg.err {
+        color: var(--red);
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .stat {
+        border: 1px solid var(--line-soft);
+        border-radius: 6px;
+        padding: 12px;
+        background: var(--panel);
+        text-align: left;
+      }
+      .stat b {
+        display: block;
+        font-size: 22px;
+        color: var(--cyan);
+        text-shadow: 0 0 10px rgba(45, 226, 230, 0.4);
+        font-weight: 700;
+      }
+      .stat span {
+        font-size: 10px;
+        letter-spacing: 0.18em;
+        color: var(--muted);
+      }
+
+      main {
+        padding: 18px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
+      }
+
+      .gen-line {
+        font-size: 13px;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .gen-line b {
+        color: var(--text);
+        font-weight: 400;
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--cyan);
+        box-shadow: 0 0 10px var(--cyan);
+      }
+      .dot.live {
+        animation: pulse 1.1s infinite;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.25;
+        }
+      }
+
+      .canvas-wrap {
+        flex: 1;
+        display: grid;
+        place-items: center;
+        min-height: 0;
+      }
+
+      canvas {
+        width: min(80vmin, calc(100vw - 400px));
+        height: min(80vmin, calc(100vw - 400px));
+        max-height: calc(100vh - 140px);
+        border: 1px solid var(--line);
+        background: #03060a;
+        image-rendering: pixelated;
+        box-shadow:
+          0 0 40px rgba(45, 226, 230, 0.08),
+          0 0 0 1px var(--line-soft) inset;
+      }
+
+      @media (max-width: 900px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        aside {
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+          max-height: none;
+        }
+        canvas {
+          width: calc(100vw - 36px);
+          height: calc(100vw - 36px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="topbar">
+      <div class="brand">
+        <h1>Conway's Game of Life</h1>
+        <p>SIMULATOR MPI</p>
+      </div>
+      <div class="live-badge">MPI LIVE</div>
+    </div>
+
+    <div class="layout">
+      <aside>
+        <div>
+          <h2 class="sec-title">CONFIGURARE MPI</h2>
+
+          <div class="ctrl">
+            <div class="row">
+              <label>VARIANTĂ MPI</label
+              ><span class="val" id="vVariant">1D</span>
+            </div>
+            <select id="variant">
+              <option value="1d">1D pe linii</option>
+              <option value="2d">2D carteziană</option>
+            </select>
+          </div>
+
+          <div class="ctrl">
+            <div class="row">
+              <label>PROCESE MPI</label><span class="val" id="vProcs">4</span>
+            </div>
+            <input
+              id="procs"
+              type="range"
+              min="1"
+              max="32"
+              step="1"
+              value="4"
+            />
+          </div>
+
+          <div class="ctrl">
+            <div class="row">
+              <label>DIMENSIUNE GRILĂ</label
+              ><span class="val" id="vDim">80 × 80</span>
+            </div>
+            <input
+              id="dim"
+              type="range"
+              min="40"
+              max="200"
+              step="10"
+              value="80"
+            />
+          </div>
+
+          <div class="ctrl">
+            <div class="row">
+              <label>GENERAȚII</label><span class="val" id="vSteps">115</span>
+            </div>
+            <input
+              id="steps"
+              type="range"
+              min="1"
+              max="400"
+              step="1"
+              value="115"
+            />
+          </div>
+
+          <div class="ctrl">
+            <div class="row">
+              <label>SEED ALEATOR</label><span class="val" id="vSeed">42</span>
+            </div>
+            <input
+              id="seed"
+              type="range"
+              min="0"
+              max="999"
+              step="1"
+              value="42"
+            />
+          </div>
+
+          <div class="ctrl">
+            <div class="row">
+              <label>VITEZĂ (DELAY MS)</label
+              ><span class="val" id="vDelay">305ms</span>
+            </div>
+            <input
+              id="delay"
+              type="range"
+              min="0"
+              max="600"
+              step="5"
+              value="305"
+            />
+          </div>
+        </div>
+
+        <div>
+          <h2 class="sec-title">ACȚIUNI</h2>
+          <div class="actions">
+            <button id="btnCompile">⚙ COMPILEAZĂ MPI</button>
+            <button id="btnStart" class="start">▶ PORNEȘTE SIMULAREA</button>
+            <button id="btnStop" class="stop">■ OPREȘTE</button>
+          </div>
+          <p class="status-msg" id="statusMsg"></p>
+        </div>
+
+        <div>
+          <h2 class="sec-title">STATUS LIVE</h2>
+          <div class="stats">
+            <div class="stat"><b id="sGen">0</b><span>GENERAȚIE</span></div>
+            <div class="stat"><b id="sAlive">0</b><span>CELULE VII</span></div>
+            <div class="stat"><b id="sProcs">0</b><span>PROCESE</span></div>
+            <div class="stat"><b id="sTime">0</b><span>TIMP (MS)</span></div>
+          </div>
+        </div>
+      </aside>
+
+      <main>
+        <div class="gen-line">
+          <span class="dot" id="dot"></span>
+          <span
+            >Generatia <b id="genCur">0</b> / <b id="genTot">0</b> —
+            <b id="genAlive">0</b> celule vii</span
+          >
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="board" width="800" height="800"></canvas>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      const canvas = document.getElementById("board");
+      const ctx = canvas.getContext("2d");
+
+      const els = {
+        variant: document.getElementById("variant"),
+        vVariant: document.getElementById("vVariant"),
+        procs: document.getElementById("procs"),
+        dim: document.getElementById("dim"),
+        steps: document.getElementById("steps"),
+        seed: document.getElementById("seed"),
+        delay: document.getElementById("delay"),
+        vProcs: document.getElementById("vProcs"),
+        vDim: document.getElementById("vDim"),
+        vSteps: document.getElementById("vSteps"),
+        vSeed: document.getElementById("vSeed"),
+        vDelay: document.getElementById("vDelay"),
+        btnCompile: document.getElementById("btnCompile"),
+        btnStart: document.getElementById("btnStart"),
+        btnStop: document.getElementById("btnStop"),
+        statusMsg: document.getElementById("statusMsg"),
+        sGen: document.getElementById("sGen"),
+        sAlive: document.getElementById("sAlive"),
+        sProcs: document.getElementById("sProcs"),
+        sTime: document.getElementById("sTime"),
+        genCur: document.getElementById("genCur"),
+        genTot: document.getElementById("genTot"),
+        genAlive: document.getElementById("genAlive"),
+        dot: document.getElementById("dot"),
+      };
+
+      let frames = [],
+        genList = [],
+        aliveList = [];
+      let rows = 80,
+        cols = 80;
+      let index = 0,
+        playing = false,
+        lastTick = 0;
+      let meta = null;
+
+      // ---- slidere ----
+      els.variant.onchange = () =>
+        (els.vVariant.textContent = els.variant.value.toUpperCase());
+      els.procs.oninput = () => (els.vProcs.textContent = els.procs.value);
+      els.dim.oninput = () =>
+        (els.vDim.textContent = els.dim.value + " × " + els.dim.value);
+      els.steps.oninput = () => (els.vSteps.textContent = els.steps.value);
+      els.seed.oninput = () => (els.vSeed.textContent = els.seed.value);
+      els.delay.oninput = () =>
+        (els.vDelay.textContent = els.delay.value + "ms");
+
+      function setStatus(text, kind) {
+        els.statusMsg.textContent = text;
+        els.statusMsg.className = "status-msg" + (kind ? " " + kind : "");
+      }
+
+      // ---- desenare grila stil neon ----
+      function render(cells) {
+        const cw = canvas.width,
+          ch = canvas.height;
+        const cell = Math.min(cw / cols, ch / rows);
+        const offX = (cw - cell * cols) / 2;
+        const offY = (ch - cell * rows) / 2;
+
+        ctx.fillStyle = "#03060a";
+        ctx.fillRect(0, 0, cw, ch);
+
+        // linii subtiri de grila
+        ctx.strokeStyle = "rgba(45,226,230,0.05)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let c = 0; c <= cols; c += 4) {
+          ctx.moveTo(offX + c * cell, offY);
+          ctx.lineTo(offX + c * cell, offY + rows * cell);
+        }
+        for (let r = 0; r <= rows; r += 4) {
+          ctx.moveTo(offX, offY + r * cell);
+          ctx.lineTo(offX + cols * cell, offY + r * cell);
+        }
+        ctx.stroke();
+
+        // celule vii
+        ctx.fillStyle = "#5ff6f9";
+        ctx.shadowColor = "rgba(45,226,230,0.9)";
+        ctx.shadowBlur = Math.max(1, cell * 0.4);
+        const g = Math.max(1, cell * 0.78);
+        for (let r = 0; r < rows; r++) {
+          const base = r * cols;
+          for (let c = 0; c < cols; c++) {
+            if (cells[base + c]) {
+              ctx.fillRect(offX + c * cell, offY + r * cell, g, g);
+            }
+          }
+        }
+        ctx.shadowBlur = 0;
+      }
+
+      function showFrame(i) {
+        if (!frames.length) return;
+        index = ((i % frames.length) + frames.length) % frames.length;
+        render(frames[index]);
+        const gen = genList[index],
+          alive = aliveList[index];
+        els.sGen.textContent = gen;
+        els.sAlive.textContent = alive;
+        els.genCur.textContent = gen;
+        els.genAlive.textContent = alive;
+      }
+
+      function loop(ts) {
+        if (playing && frames.length) {
+          const delay = Number(els.delay.value);
+          if (ts - lastTick >= delay) {
+            showFrame(index + 1);
+            lastTick = ts;
+          }
+        }
+        requestAnimationFrame(loop);
+      }
+
+      function setPlaying(on) {
+        playing = on;
+        els.dot.classList.toggle("live", on);
+      }
+
+      // ---- compilare ----
+      async function compile() {
+        els.btnCompile.disabled = true;
+        setStatus("Compilez (make)...", null);
+        try {
+          const r = await fetch("/api/compile", { method: "POST" });
+          const d = await r.json();
+          if (d.error) throw new Error(d.error);
+          setStatus(
+            d.ok
+              ? "Compilare reusita.\n" + d.output
+              : "Compilare esuata:\n" + d.output,
+            d.ok ? "ok" : "err",
+          );
+        } catch (e) {
+          setStatus("Eroare compilare: " + e.message, "err");
+        } finally {
+          els.btnCompile.disabled = false;
+        }
+      }
+
+      // ---- pornire simulare (ruleaza mpirun) ----
+      async function start() {
+        els.btnStart.disabled = true;
+        setPlaying(false);
+        const variant = els.variant.value;
+        const procs = Number(els.procs.value);
+        const dim = Number(els.dim.value);
+        const steps = Number(els.steps.value);
+        const seed = Number(els.seed.value);
+        const binName = variant === "2d" ? "./gol_mpi2d" : "./gol_mpi";
+        setStatus(
+          `Rulez: mpirun -np ${procs} ${binName} (${dim}x${dim}, ${steps} gen)...`,
+          null,
+        );
+        try {
+          const r = await fetch("/api/simulate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              rows: dim,
+              cols: dim,
+              steps,
+              procs,
+              seed,
+              pattern: "random",
+              variant,
+            }),
+          });
+          const d = await r.json();
+          if (d.error) throw new Error(d.error);
+
+          frames = d.frames.map((s) => {
+            const a = new Uint8Array(s.length);
+            for (let i = 0; i < s.length; i++)
+              a[i] = s.charCodeAt(i) === 49 ? 1 : 0;
+            return a;
+          });
+          aliveList = frames.map((a) => {
+            let s = 0;
+            for (let i = 0; i < a.length; i++) s += a[i];
+            return s;
+          });
+          genList = d.generations;
+          rows = d.meta.rows;
+          cols = d.meta.cols;
+          meta = d.meta;
+          index = 0;
+
+          // Pentru 2D afisam si grila de procese (ex. "4 (2x2)").
+          els.sProcs.textContent = meta.grid
+            ? `${meta.processes} (${meta.grid})`
+            : meta.processes;
+          els.sTime.textContent =
+            meta.time != null ? (meta.time * 1000).toFixed(1) : "-";
+          els.genTot.textContent = genList[genList.length - 1];
+
+          const commPct =
+            meta.compute + meta.comm > 0
+              ? ((meta.comm / (meta.compute + meta.comm)) * 100).toFixed(0)
+              : 0;
+          const variantLabel =
+            meta.variant === "2d"
+              ? `2D carteziana (${meta.grid})`
+              : "1D pe linii";
+          setStatus(
+            `Gata [${variantLabel}]: ${frames.length} cadre de la ${meta.processes} procese MPI. timp=${(meta.time * 1000).toFixed(1)}ms, comunicatie=${commPct}%.`,
+            "ok",
+          );
+
+          showFrame(0);
+          setPlaying(true);
+          lastTick = 0;
+        } catch (e) {
+          setStatus("Eroare simulare: " + e.message, "err");
+        } finally {
+          els.btnStart.disabled = false;
+        }
+      }
+
+      function stop() {
+        setPlaying(false);
+        setStatus("Oprit.", null);
+      }
+
+      els.btnCompile.onclick = compile;
+      els.btnStart.onclick = start;
+      els.btnStop.onclick = stop;
+
+      render(new Uint8Array(rows * cols));
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>
