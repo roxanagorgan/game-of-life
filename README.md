@@ -40,8 +40,6 @@ In implementarea C/MPI, grila are margini periodice, adica se comporta ca un tor
 +-- web/
 |   +-- index.html
 |   +-- server.py
-+-- report/
-|   +-- referat.md
 +-- results/
 ```
 
